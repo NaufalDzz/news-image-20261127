@@ -1,5 +1,5 @@
 // Self-contained HTML5 + CSS layout generator for the 1024x1024
-// Friday 27 November 2026 World News Broadsheet.
+// Friday 27 November 2026 World News Broadsheet (v2 — 300px-optimized bright editorial edition).
 
 import { renderWorldMapSvg } from './world-map.mjs';
 import { renderPosterIllustration } from './poster-art.mjs';
@@ -26,6 +26,16 @@ export function renderBroadsheetHtml(data) {
   const firstBriefId = data.briefs[0]?.id ?? 12;
   const lastBriefId = data.briefs[data.briefs.length - 1]?.id ?? totalStories;
 
+  const ribbonMetricsHtml = data.numbersRibbon
+    .map(
+      (m, idx) => `
+      <div class="stat-card" style="border-top-color:${m.accent}">
+        <span class="stat-val check-fit" data-audit="ribbon-val-${idx}" style="color:${m.accent}">${esc(m.value)}</span>
+        <span class="stat-lbl check-fit" data-audit="ribbon-lbl-${idx}">${esc(m.label)}</span>
+      </div>`
+    )
+    .join('');
+
   const regionPillsHtml = data.regions
     .map(
       (r) => `
@@ -36,14 +46,20 @@ export function renderBroadsheetHtml(data) {
     )
     .join('');
 
+  const timelineHtml = data.timeline
+    .map(
+      (t, idx) => `
+      <span class="utc-item check-fit" data-audit="tl-${idx}">
+        <strong class="utc-clock">${esc(t.utc)}</strong> ${esc(t.label)}
+      </span>`
+    )
+    .join('<span class="utc-sep">·</span>');
+
   const heroesHtml = data.heroes
     .map((story) => {
       const regColor = regionColorMap[story.region] ?? '#1a365d';
       const artSvg = renderPosterIllustration(story.artKey, {
-        width: 326,
-        height: 92,
-        statPrimary: story.statPrimary,
-        statSecondary: story.statSecondary,
+        bannerText: story.bannerText,
         accent: regColor,
       });
       return `
@@ -58,7 +74,7 @@ export function renderBroadsheetHtml(data) {
           <h2 class="hero-headline check-fit" data-audit="hero-hl-${story.id}">${esc(story.headline)}</h2>
           <p class="hero-deck check-fit" data-audit="hero-deck-${story.id}">${esc(story.deck)}</p>
           <div class="card-foot">
-            <span class="card-source check-fit" data-audit="hero-src-${story.id}">Source: ${esc(story.source)}</span>
+            <span class="card-source check-fit" data-audit="hero-src-${story.id}">${esc(story.source)}</span>
             <span class="card-utc">${esc(story.utc)} UTC</span>
           </div>
         </div>
@@ -70,10 +86,7 @@ export function renderBroadsheetHtml(data) {
     .map((story) => {
       const regColor = regionColorMap[story.region] ?? '#1a365d';
       const artSvg = renderPosterIllustration(story.artKey, {
-        width: 243,
-        height: 54,
-        statPrimary: story.statPrimary,
-        statSecondary: story.statSecondary,
+        bannerText: story.bannerText,
         accent: regColor,
       });
       return `
@@ -93,27 +106,6 @@ export function renderBroadsheetHtml(data) {
         </div>
       </article>`;
     })
-    .join('');
-
-  const ribbonMetricsHtml = data.numbersRibbon
-    .map(
-      (m, idx) => `
-      <div class="ribbon-item">
-        <span class="ribbon-val check-fit" data-audit="ribbon-val-${idx}" style="color:${m.color}">${esc(m.value)}</span>
-        <span class="ribbon-lbl check-fit" data-audit="ribbon-lbl-${idx}">${esc(m.label)}</span>
-      </div>`
-    )
-    .join('');
-
-  const timelineHtml = data.timeline
-    .map(
-      (t, idx) => `
-      <li class="tl-row">
-        <span class="tl-time">${esc(t.utc)}</span>
-        <span class="tl-dot" style="background:${regionColorMap[t.region] ?? '#1a365d'}"></span>
-        <span class="tl-text check-fit" data-audit="tl-${idx}">${esc(t.label)}</span>
-      </li>`
-    )
     .join('');
 
   const half = Math.ceil(data.briefs.length / 2);
@@ -145,8 +137,8 @@ export function renderBroadsheetHtml(data) {
     width: 1024px;
     height: 1024px;
     overflow: hidden;
-    background: #f7f3ea;
-    color: #11161f;
+    background: #f7f4ec;
+    color: #0f172a;
     font-family: 'Noto Sans', 'DejaVu Sans', sans-serif;
     -webkit-font-smoothing: antialiased;
     text-rendering: geometricPrecision;
@@ -155,14 +147,14 @@ export function renderBroadsheetHtml(data) {
   .page {
     width: 1024px;
     height: 1024px;
-    padding: 8px 12px 7px 12px;
+    padding: 7px 11px 6px 11px;
     display: flex;
     flex-direction: column;
     gap: 5px;
-    background: #f7f3ea;
+    background: #f7f4ec;
   }
 
-  /* ===== MASTHEAD ===== */
+  /* ===== COMPACT AUTHORITATIVE MASTHEAD ===== */
   .masthead {
     display: flex;
     flex-direction: column;
@@ -173,91 +165,97 @@ export function renderBroadsheetHtml(data) {
     justify-content: space-between;
     align-items: center;
     font-size: 9px;
-    font-weight: 700;
+    font-weight: 800;
     letter-spacing: 0.75px;
     text-transform: uppercase;
-    color: #3a4250;
+    color: #334155;
     padding-bottom: 2px;
-    border-bottom: 2px solid #122038;
+    border-bottom: 2px solid #0f172a;
   }
   .mast-top-right {
-    color: #9e1f1b;
+    color: #991b1b;
     font-variant-numeric: tabular-nums;
   }
-  .mast-title-row {
+  .mast-title-wrap {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 12px;
-    height: 64px;
-    border-bottom: 1px solid #c9c0b0;
-    padding-bottom: 1px;
-  }
-  .mast-flag {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    background: #122038;
-    color: #ffffff;
-    padding: 4px 10px 4px 10px;
-    border-left: 4px solid #b5241e;
-    border-radius: 2px;
-    line-height: 1.02;
-    flex-shrink: 0;
-  }
-  .mast-flag-top {
-    font-family: 'Noto Sans Display', 'Noto Sans', sans-serif;
-    font-size: 18px;
-    font-weight: 900;
-    letter-spacing: 1.4px;
-    color: #ffffff;
-  }
-  .mast-flag-bot {
-    font-family: 'Noto Sans Display', 'Noto Sans', sans-serif;
-    font-size: 18px;
-    font-weight: 900;
-    letter-spacing: 2.1px;
-    color: #f4c44e;
-  }
-  .mast-dot {
-    font-family: 'Noto Serif Display', 'Noto Serif', serif;
-    font-size: 42px;
-    font-weight: 900;
-    color: #b5241e;
-    line-height: 1;
-    flex-shrink: 0;
+    height: 56px;
+    border-bottom: 1px solid #cfc6b4;
+    overflow: hidden;
   }
   .masthead-date {
-    font-family: 'Noto Serif Display', 'Noto Serif', 'C059', Georgia, serif;
-    font-size: 58px;
+    font-family: 'Noto Serif Display', 'Noto Serif', Georgia, serif;
+    font-size: 56px;
     font-weight: 900;
-    letter-spacing: -1.1px;
-    line-height: 1.36;
+    letter-spacing: -0.6px;
+    line-height: 1.34;
     white-space: nowrap;
-    color: #101622;
+    color: #0f172a;
   }
   .masthead-date .date-accent {
-    color: #b5241e;
+    color: #b91c1c;
   }
   .mast-deck {
     text-align: center;
     font-family: 'Noto Serif', Georgia, serif;
     font-style: italic;
-    font-size: 11px;
+    font-size: 10.7px;
     font-weight: 600;
-    color: #2c3545;
-    line-height: 1.25;
+    color: #1e293b;
+    line-height: 1.2;
     white-space: nowrap;
     overflow: hidden;
   }
 
-  /* ===== STRIP 1: 9-REGION BAR ===== */
+  /* ===== TOP BILLBOARD BY THE NUMBERS STRIP ===== */
+  .stat-strip {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+    height: 49px;
+  }
+  .stat-card {
+    background: #ffffff;
+    border: 1px solid #cfc4b0;
+    border-top: 3.5px solid #1b4978;
+    border-radius: 3px;
+    padding: 0 6px 2px 6px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+  }
+  .stat-val {
+    font-family: 'Noto Sans Display', 'Noto Sans', sans-serif;
+    font-size: 23.2px;
+    font-weight: 900;
+    line-height: 1.28;
+    letter-spacing: -0.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .stat-lbl {
+    font-size: 8.9px;
+    font-weight: 700;
+    line-height: 1.15;
+    color: #1e293b;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  /* ===== COMPACT REGION + HORIZONTAL UTC BAR ===== */
+  .meta-strips {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
   .region-bar {
     display: grid;
     grid-template-columns: repeat(9, minmax(0, 1fr));
     gap: 4px;
-    height: 20px;
+    height: 16px;
   }
   .region-pill {
     display: flex;
@@ -266,9 +264,9 @@ export function renderBroadsheetHtml(data) {
     gap: 4px;
     border-radius: 2px;
     color: #ffffff;
-    font-size: 8.4px;
+    font-size: 8px;
     font-weight: 800;
-    letter-spacing: 0.3px;
+    letter-spacing: 0.25px;
     text-transform: uppercase;
     white-space: nowrap;
     overflow: hidden;
@@ -280,35 +278,77 @@ export function renderBroadsheetHtml(data) {
     justify-content: center;
     background: rgba(255, 255, 255, 0.24);
     border-radius: 2px;
-    padding: 0 4px;
-    height: 13px;
-    font-size: 8.6px;
+    padding: 0 3.5px;
+    height: 11px;
+    font-size: 8px;
     font-weight: 900;
     font-variant-numeric: tabular-nums;
   }
+  .utc-bar {
+    height: 19px;
+    background: #f2ede0;
+    border: 1px solid #c7bba4;
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
+    gap: 6px;
+  }
+  .utc-badge {
+    background: #0f172a;
+    color: #facc15;
+    font-size: 7.9px;
+    font-weight: 900;
+    letter-spacing: 0.55px;
+    padding: 1.5px 5px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+  .utc-items {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 9.4px;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    min-width: 0;
+  }
+  .utc-clock {
+    font-family: 'Noto Sans Mono', 'DejaVu Sans Mono', monospace;
+    font-size: 8.6px;
+    font-weight: 800;
+    color: #991b1b;
+  }
+  .utc-sep {
+    color: #94a3b8;
+    font-weight: 900;
+    margin: 0 1px;
+  }
 
-  /* ===== HERO LEADS (3 WIDE CARDS) ===== */
+  /* ===== HERO LEADS (3 WIDE BRIGHT POSTER CARDS) ===== */
   .hero-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
-    height: 228px;
+    height: 240px;
   }
   .hero-card {
     background: #ffffff;
-    border: 1px solid #c8bfb0;
+    border: 1px solid #cbbda6;
     border-top: 3px solid var(--accent);
     border-radius: 3px;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 1px 2px rgba(17, 22, 31, 0.07);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
   }
   .hero-art {
     width: 100%;
-    height: 92px;
+    height: 108px;
     overflow: hidden;
-    border-bottom: 1px solid #d8d0c1;
     flex-shrink: 0;
   }
   .hero-art svg, .sec-art svg {
@@ -318,7 +358,7 @@ export function renderBroadsheetHtml(data) {
   }
   .hero-body {
     flex: 1;
-    padding: 5px 8px 5px 8px;
+    padding: 4px 8px 4px 8px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -329,36 +369,35 @@ export function renderBroadsheetHtml(data) {
   .sec-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-template-rows: repeat(2, 155px);
+    grid-template-rows: repeat(2, 156px);
     gap: 5px 7px;
   }
   .sec-card {
     background: #ffffff;
-    border: 1px solid #c8bfb0;
+    border: 1px solid #cbbda6;
     border-top: 2.5px solid var(--accent);
     border-radius: 3px;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 1px 1.5px rgba(17, 22, 31, 0.06);
+    box-shadow: 0 1px 1.5px rgba(15, 23, 42, 0.05);
   }
   .sec-art {
     width: 100%;
-    height: 56px;
+    height: 59px;
     overflow: hidden;
-    border-bottom: 1px solid #dcd4c4;
     flex-shrink: 0;
   }
   .sec-body {
     flex: 1;
-    padding: 4px 7px 4px 7px;
+    padding: 4px 7px 3.5px 7px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     min-height: 0;
   }
 
-  /* ===== CARD TYPOGRAPHY ===== */
+  /* ===== HIGH-CONTRAST SANS HEADLINES & AIRY DECKS ===== */
   .card-meta {
     display: flex;
     align-items: center;
@@ -375,7 +414,7 @@ export function renderBroadsheetHtml(data) {
     border-radius: 50%;
     color: #ffffff;
     font-size: 8.8px;
-    font-weight: 800;
+    font-weight: 900;
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
   }
@@ -387,7 +426,7 @@ export function renderBroadsheetHtml(data) {
   .story-loc {
     font-size: 8.6px;
     font-weight: 800;
-    letter-spacing: 0.45px;
+    letter-spacing: 0.4px;
     text-transform: uppercase;
     color: var(--accent);
     white-space: nowrap;
@@ -396,87 +435,75 @@ export function renderBroadsheetHtml(data) {
     min-width: 0;
   }
   .story-loc-sm {
-    font-size: 8.2px;
-    letter-spacing: 0.35px;
+    font-size: 8px;
+    letter-spacing: 0.3px;
   }
   .cert-pill {
-    font-size: 7.4px;
+    font-size: 7.3px;
     font-weight: 800;
-    letter-spacing: 0.4px;
+    letter-spacing: 0.35px;
     padding: 1px 4px;
     border-radius: 2px;
     border: 1px solid;
     flex-shrink: 0;
-    line-height: 1.1;
+    line-height: 1.08;
   }
   .cert-pill-sm {
-    font-size: 7px;
+    font-size: 6.9px;
     padding: 0.5px 3.5px;
   }
-  .cert-official {
-    color: #164878;
-    background: #edf5fc;
-    border-color: #9dc0e0;
-  }
-  .cert-confirmed {
-    color: #185e3c;
-    background: #ebf7f0;
-    border-color: #93cfa8;
-  }
-  .cert-reported {
-    color: #7d4a09;
-    background: #fdf6e6;
-    border-color: #dec07c;
-  }
-  .cert-claim {
-    color: #9e1b18;
-    background: #fdeeed;
-    border-color: #e09a97;
-  }
+  .cert-official { color: #164878; background: #edf5fc; border-color: #9dc0e0; }
+  .cert-confirmed { color: #166534; background: #ecfdf5; border-color: #86efac; }
+  .cert-reported { color: #854d0e; background: #fefce8; border-color: #eab308; }
+  .cert-claim { color: #991b1b; background: #fef2f2; border-color: #fca5a5; }
 
   .hero-headline {
-    font-family: 'Noto Serif', 'C059', Georgia, serif;
-    font-size: 19.2px;
-    font-weight: 800;
-    line-height: 1.26;
-    color: #0b111c;
-    letter-spacing: -0.3px;
+    font-family: 'Noto Sans Display', 'Noto Sans', sans-serif;
+    font-size: 20.4px;
+    font-weight: 900;
+    line-height: 1.2;
+    color: #0b1220;
+    letter-spacing: -0.42px;
+    text-wrap: balance;
     overflow: hidden;
   }
   .hero-deck {
     font-size: 10.3px;
     line-height: 1.22;
-    color: #2b3442;
+    color: #334155;
+    font-weight: 500;
     overflow: hidden;
   }
   .sec-headline {
-    font-family: 'Noto Serif', 'C059', Georgia, serif;
-    font-size: 15px;
+    font-family: 'Noto Sans Display', 'Noto Sans', sans-serif;
+    font-size: 14.7px;
     font-weight: 800;
-    line-height: 1.25;
-    color: #0b111c;
-    letter-spacing: -0.26px;
+    line-height: 1.24;
+    color: #0b1220;
+    letter-spacing: -0.32px;
+    text-wrap: balance;
     overflow: hidden;
   }
   .sec-deck {
-    font-size: 9.8px;
+    font-size: 9.6px;
     line-height: 1.22;
-    color: #36404f;
+    color: #3f4b5b;
+    font-weight: 500;
     overflow: hidden;
   }
   .card-foot {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-top: 1px solid #ece6da;
+    border-top: 1px solid #ece5d8;
     padding-top: 2px;
-    font-size: 8.6px;
+    font-size: 8.4px;
     color: #5b6473;
     font-weight: 600;
     gap: 6px;
   }
   .card-foot-sm {
-    font-size: 8.2px;
+    font-size: 8px;
     padding-top: 1.5px;
   }
   .card-source {
@@ -492,92 +519,37 @@ export function renderBroadsheetHtml(data) {
     flex-shrink: 0;
   }
 
-  /* ===== STRIP 2: ARCHITECTURAL BY THE NUMBERS RIBBON ===== */
-  .numbers-ribbon {
-    height: 36px;
-    background: #102038;
-    border-top: 2px solid #c9972c;
-    border-radius: 3px;
-    display: flex;
-    align-items: center;
-    padding: 0 10px;
-    gap: 10px;
-    color: #ffffff;
-  }
-  .ribbon-title {
-    font-size: 8.6px;
-    font-weight: 900;
-    letter-spacing: 0.8px;
-    text-transform: uppercase;
-    line-height: 1.12;
-    color: #d9e3f2;
-    padding-right: 10px;
-    border-right: 1px solid rgba(255, 255, 255, 0.22);
-    flex-shrink: 0;
-  }
-  .ribbon-grid {
-    flex: 1;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 8px;
-    align-items: center;
-  }
-  .ribbon-item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
-  .ribbon-val {
-    font-family: 'Noto Sans Display', 'Noto Sans', sans-serif;
-    font-size: 16.5px;
-    font-weight: 900;
-    line-height: 1.2;
-    letter-spacing: -0.4px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-  .ribbon-lbl {
-    font-size: 8.4px;
-    line-height: 1.15;
-    color: #d7e1ef;
-    font-weight: 600;
-    overflow: hidden;
-  }
-
-  /* ===== LOWER BROADSHEET (MAP + UTC TIMELINE + 2-COL BRIEFS) ===== */
+  /* ===== LOWER BROADSHEET (BIGGER WORLD MAP + 22 SPACIOUS BRIEFS) ===== */
   .lower-section {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 248px minmax(0, 1fr);
-    gap: 10px;
+    grid-template-columns: 268px minmax(0, 1fr);
+    gap: 11px;
   }
   .section-bar {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    border-bottom: 1.5px solid #122038;
+    border-bottom: 1.5px solid #0f172a;
     padding-bottom: 2px;
     margin-bottom: 4px;
   }
   .section-bar-title {
     font-size: 9px;
     font-weight: 900;
-    letter-spacing: 0.7px;
+    letter-spacing: 0.65px;
     text-transform: uppercase;
-    color: #122038;
+    color: #0f172a;
   }
   .section-bar-sub {
     font-size: 8.2px;
     font-weight: 700;
-    color: #5b6473;
-    letter-spacing: 0.3px;
+    color: #526071;
+    letter-spacing: 0.25px;
     text-transform: uppercase;
     font-variant-numeric: tabular-nums;
   }
-
   .lower-left {
     display: flex;
     flex-direction: column;
@@ -589,53 +561,41 @@ export function renderBroadsheetHtml(data) {
   }
   .world-map-svg {
     display: block;
-    width: 248px;
-    height: 110px;
+    width: 268px;
+    height: 158px;
   }
-  .timeline-box {
+  .legend-box {
+    background: #ffffff;
+    border: 1px solid #d4cbb8;
+    border-radius: 3px;
+    padding: 5px 7px;
     display: flex;
     flex-direction: column;
-    margin-top: 4px;
-    flex: 1;
-    min-height: 0;
+    gap: 3px;
   }
-  .tl-list {
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    flex: 1;
+  .legend-title {
+    font-size: 8px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: #0f172a;
   }
-  .tl-row {
+  .legend-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px 6px;
+    font-size: 8.2px;
+    color: #334155;
+    font-weight: 600;
+    line-height: 1.15;
+  }
+  .legend-item {
     display: flex;
     align-items: center;
-    gap: 5px;
-    font-size: 9.6px;
-    line-height: 1.15;
-    color: #1e2633;
-  }
-  .tl-time {
-    font-family: 'Noto Sans Mono', 'DejaVu Sans Mono', monospace;
-    font-size: 8.8px;
-    font-weight: 700;
-    color: #163a63;
-    width: 31px;
-    flex-shrink: 0;
-  }
-  .tl-dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
-  .tl-text {
+    gap: 4px;
     white-space: nowrap;
     overflow: hidden;
-    flex: 1;
-    min-width: 0;
-    font-weight: 500;
   }
-
   .lower-right {
     display: flex;
     flex-direction: column;
@@ -648,7 +608,7 @@ export function renderBroadsheetHtml(data) {
     min-width: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: 10px;
+    column-gap: 11px;
   }
   .brief-list {
     list-style: none;
@@ -662,10 +622,10 @@ export function renderBroadsheetHtml(data) {
     display: flex;
     align-items: center;
     gap: 5px;
-    font-size: 10.65px;
-    line-height: 1.2;
-    color: #161d28;
-    border-bottom: 1px solid #ebe4d7;
+    font-size: 10.7px;
+    line-height: 1.22;
+    color: #111827;
+    border-bottom: 1px solid #e8e0d0;
     padding: 1px 0;
     min-width: 0;
   }
@@ -676,12 +636,12 @@ export function renderBroadsheetHtml(data) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 14px;
+    width: 17px;
+    height: 15px;
     border-radius: 2px;
     color: #ffffff;
-    font-size: 8.4px;
-    font-weight: 800;
+    font-size: 8.6px;
+    font-weight: 900;
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
   }
@@ -693,17 +653,17 @@ export function renderBroadsheetHtml(data) {
   }
   .brief-text strong {
     font-weight: 800;
-    color: #0d1420;
+    color: #0b1220;
   }
   .brief-src {
-    color: #5c6574;
-    font-size: 9.6px;
+    color: #5b6473;
+    font-size: 9.4px;
     font-weight: 600;
   }
 
   /* ===== DATE CHECK FOOTER ===== */
   .footer {
-    border-top: 1.5px solid #122038;
+    border-top: 1.5px solid #0f172a;
     padding-top: 3px;
     display: flex;
     flex-direction: column;
@@ -712,10 +672,10 @@ export function renderBroadsheetHtml(data) {
   .date-check-line {
     display: flex;
     align-items: baseline;
-    gap: 5px;
+    gap: 6px;
   }
   .date-check-badge {
-    background: #b5241e;
+    background: #b91c1c;
     color: #ffffff;
     font-size: 8.2px;
     font-weight: 900;
@@ -726,25 +686,13 @@ export function renderBroadsheetHtml(data) {
     text-transform: uppercase;
   }
   .date-check-copy {
-    font-size: 9.9px;
-    line-height: 1.24;
-    color: #1c2430;
+    font-size: 9.8px;
+    line-height: 1.22;
+    color: #1e293b;
     overflow: hidden;
   }
-  .date-check-copy strong {
-    color: #0d1420;
-  }
-  .date-check-excl {
-    color: #9e1f1b;
-    font-weight: 800;
-  }
-  .footer-legend {
-    display: flex;
-    justify-content: space-between;
-    font-size: 8.2px;
-    color: #596272;
-    font-weight: 600;
-  }
+  .date-check-copy strong { color: #0f172a; }
+  .date-check-excl { color: #991b1b; font-weight: 800; }
 </style>
 </head>
 <body>
@@ -752,21 +700,24 @@ export function renderBroadsheetHtml(data) {
     <header class="masthead">
       <div class="mast-top">
         <span>${esc(data.meta.kickerLeft)}</span>
-        <span class="mast-top-right">${totalStories} STORIES · ${data.regions.length} REGIONS · ${esc(data.meta.editionTag)}</span>
+        <span class="mast-top-right">${totalStories} DATED STORIES · ${data.regions.length} REGIONS · ${esc(data.meta.editionTag)}</span>
       </div>
-      <div class="mast-title-row">
-        <div class="mast-flag" aria-label="World News">
-          <span class="mast-flag-top">WORLD</span>
-          <span class="mast-flag-bot">NEWS</span>
-        </div>
-        <span class="mast-dot">·</span>
+      <div class="mast-title-wrap">
         <h1 class="masthead-date check-fit" data-audit="masthead-date">Friday <span class="date-accent">27 November 2026</span></h1>
       </div>
       <p class="mast-deck check-fit" data-audit="masthead-deck">${esc(data.meta.deck)}</p>
     </header>
 
-    <section class="region-bar" aria-label="Regional Story Distribution">
-      ${regionPillsHtml}
+    <section class="stat-strip" aria-label="By The Numbers">
+      ${ribbonMetricsHtml}
+    </section>
+
+    <section class="meta-strips" aria-label="Regions and UTC Timeline">
+      <div class="region-bar">${regionPillsHtml}</div>
+      <div class="utc-bar">
+        <span class="utc-badge">DAY IN UTC</span>
+        <div class="utc-items">${timelineHtml}</div>
+      </div>
     </section>
 
     <section class="hero-grid" aria-label="Lead Stories">
@@ -777,12 +728,7 @@ export function renderBroadsheetHtml(data) {
       ${secondariesHtml}
     </section>
 
-    <section class="numbers-ribbon" aria-label="By The Numbers">
-      <div class="ribbon-title">BY THE<br/>NUMBERS</div>
-      <div class="ribbon-grid">${ribbonMetricsHtml}</div>
-    </section>
-
-    <section class="lower-section" aria-label="World Map, Timeline and Regional Briefs">
+    <section class="lower-section" aria-label="World Map and Regional Briefs">
       <div class="lower-left">
         <div>
           <div class="section-bar">
@@ -791,12 +737,14 @@ export function renderBroadsheetHtml(data) {
           </div>
           <div class="map-wrap">${mapSvg}</div>
         </div>
-        <div class="timeline-box">
-          <div class="section-bar">
-            <span class="section-bar-title">Day in UTC</span>
-            <span class="section-bar-sub">${esc(data.meta.utcSpan)}</span>
+        <div class="legend-box">
+          <div class="legend-title">Sourcing &amp; Certainty Key</div>
+          <div class="legend-grid">
+            <div class="legend-item check-fit" data-audit="leg-1"><span class="cert-pill cert-pill-sm cert-official">OFFICIAL</span><span>Gov / Court</span></div>
+            <div class="legend-item check-fit" data-audit="leg-2"><span class="cert-pill cert-pill-sm cert-confirmed">CONFIRMED</span><span>Final Score</span></div>
+            <div class="legend-item check-fit" data-audit="leg-3"><span class="cert-pill cert-pill-sm cert-reported">REPORTED</span><span>Wire Report</span></div>
+            <div class="legend-item check-fit" data-audit="leg-4"><span class="cert-pill cert-pill-sm cert-claim">CLAIM</span><span>Unverified</span></div>
           </div>
-          <ul class="tl-list">${timelineHtml}</ul>
         </div>
       </div>
 
@@ -814,12 +762,11 @@ export function renderBroadsheetHtml(data) {
 
     <footer class="footer">
       <div class="date-check-line">
-        <span class="date-check-badge">DATE CHECK</span>
-        <p class="date-check-copy check-fit" data-audit="date-check-copy"><strong>Every story occurred or was first reported on Friday 27 November 2026 (UTC).</strong> <span class="date-check-excl">EXCLUDED (NOT 27 NOV):</span> ${esc(data.dateCheck.excludedSummary)}</p>
-      </div>
-      <div class="footer-legend">
-        <span>OFFICIAL = government, military, court or organiser · CONFIRMED = verified close/score/wires · REPORTED = wire report · CLAIM = unverified side statement.</span>
-        <span>Full-day edition · Fri 27 Nov 2026</span>
+        <span class="date-check-badge">Date Check</span>
+        <p class="date-check-copy check-fit" data-audit="date-check">
+          <strong>Every story occurred or was first reported on Friday 27 November 2026 (UTC).</strong>
+          <span class="date-check-excl">EXCLUDED (NOT 27 NOV):</span> ${esc(data.dateCheck.excludedSummary)}
+        </p>
       </div>
     </footer>
   </main>

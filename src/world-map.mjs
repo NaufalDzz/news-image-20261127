@@ -1,9 +1,9 @@
-// Geographically calibrated equirectangular vector world map.
+// Geographically calibrated equirectangular vector world map (expanded 268x150 viewport).
 // Both landmass polygons and story pins are projected through the exact same
 // projectGeo(lon, lat) transform so every pin lands accurately on its country.
 
-export const MAP_WIDTH = 248;
-export const MAP_HEIGHT = 110;
+export const MAP_WIDTH = 268;
+export const MAP_HEIGHT = 158;
 
 const LON_MIN = -168;
 const LON_MAX = 188;
@@ -13,8 +13,8 @@ const LAT_MIN = -56;
 export function projectGeo(lon, lat) {
   const clampedLon = Math.max(LON_MIN, Math.min(LON_MAX, lon));
   const clampedLat = Math.max(LAT_MIN, Math.min(LAT_MAX, lat));
-  const x = ((clampedLon - LON_MIN) / (LON_MAX - LON_MIN)) * (MAP_WIDTH - 10) + 5;
-  const y = ((LAT_MAX - clampedLat) / (LAT_MAX - LAT_MIN)) * (MAP_HEIGHT - 8) + 4;
+  const x = ((clampedLon - LON_MIN) / (LON_MAX - LON_MIN)) * (MAP_WIDTH - 12) + 6;
+  const y = ((LAT_MAX - clampedLat) / (LAT_MAX - LAT_MIN)) * (MAP_HEIGHT - 10) + 5;
   return {
     x: Math.round(x * 10) / 10,
     y: Math.round(y * 10) / 10,
@@ -32,7 +32,6 @@ function polyToPath(coords) {
   );
 }
 
-// Accurate simplified landmass outlines in real [lon, lat] degrees
 const CONTINENT_POLYS = [
   // North America + Central America
   [
@@ -54,7 +53,7 @@ const CONTINENT_POLYS = [
   ],
   // UK & Ireland
   [[-10, 52], [-6, 55], [-5, 58], [-2, 58], [1, 52], [-5, 50]],
-  // Europe (Iberia + West/Central/East Europe + Italy + Balkans + Scandinavia)
+  // Europe
   [
     [-9, 37], [-9, 43], [-2, 43], [-5, 48], [2, 51], [8, 54],
     [10, 57], [5, 61], [12, 66], [20, 70], [30, 70], [42, 67],
@@ -71,7 +70,7 @@ const CONTINENT_POLYS = [
   ],
   // Madagascar
   [[44, -25], [47, -25], [50, -15], [48, -12], [44, -18]],
-  // Arabian Peninsula + Middle East + Asia (India, SE Asia, China, Siberia)
+  // Middle East + Asia
   [
     [35, 31], [36, 36], [27, 37], [28, 41], [40, 42], [50, 40],
     [54, 46], [60, 50], [60, 68], [85, 73], [115, 74], [145, 72],
@@ -88,7 +87,7 @@ const CONTINENT_POLYS = [
   [[120, 22], [122, 25], [121, 25], [120, 23]],
   // Philippines
   [[120, 18], [123, 18], [126, 10], [124, 6], [121, 13]],
-  // Sumatra + Java + Borneo (Indonesia)
+  // Indonesia
   [[95, 5], [101, 1], [106, -6], [114, -8], [114, -6], [105, -5], [99, 0]],
   [[109, 1], [117, 6], [118, -3], [111, -3]],
   // New Guinea
@@ -101,7 +100,7 @@ const CONTINENT_POLYS = [
   ],
   // Tasmania
   [[145, -41], [148, -41], [147, -43], [145, -43]],
-  // New Zealand (North & South Islands)
+  // New Zealand
   [[173, -35], [178, -38], [175, -41], [173, -39]],
   [[170, -42], [173, -42], [169, -46], [167, -45]],
 ];
@@ -109,8 +108,8 @@ const CONTINENT_POLYS = [
 export function evaluatePinLayout(pins) {
   const placed = pins.map((pin) => {
     const base = projectGeo(pin.lon, pin.lat);
-    const x = Math.max(8, Math.min(MAP_WIDTH - 8, base.x + (pin.dx ?? 0)));
-    const y = Math.max(8, Math.min(MAP_HEIGHT - 8, base.y + (pin.dy ?? 0)));
+    const x = Math.max(9, Math.min(MAP_WIDTH - 9, base.x + (pin.dx ?? 0)));
+    const y = Math.max(9, Math.min(MAP_HEIGHT - 9, base.y + (pin.dy ?? 0)));
     return { ...pin, x, y };
   });
 
@@ -139,38 +138,38 @@ export function renderWorldMapSvg(pins, regionColorMap) {
   const lon90E = projectGeo(90, 0).x;
 
   const graticuleLines = [
-    `<line x1="0" y1="${lat30N}" x2="${MAP_WIDTH}" y2="${lat30N}" stroke="#cfd9e3" stroke-width="0.6" stroke-dasharray="2,2" />`,
-    `<line x1="0" y1="${eqY}" x2="${MAP_WIDTH}" y2="${eqY}" stroke="#becbd8" stroke-width="0.7" />`,
-    `<line x1="0" y1="${lat30S}" x2="${MAP_WIDTH}" y2="${lat30S}" stroke="#cfd9e3" stroke-width="0.6" stroke-dasharray="2,2" />`,
-    `<line x1="${lon90W}" y1="0" x2="${lon90W}" y2="${MAP_HEIGHT}" stroke="#cfd9e3" stroke-width="0.6" stroke-dasharray="2,2" />`,
-    `<line x1="${pmX}" y1="0" x2="${pmX}" y2="${MAP_HEIGHT}" stroke="#becbd8" stroke-width="0.7" />`,
-    `<line x1="${lon90E}" y1="0" x2="${lon90E}" y2="${MAP_HEIGHT}" stroke="#cfd9e3" stroke-width="0.6" stroke-dasharray="2,2" />`,
+    `<line x1="0" y1="${lat30N}" x2="${MAP_WIDTH}" y2="${lat30N}" stroke="#c8d8e6" stroke-width="0.65" stroke-dasharray="2,2" />`,
+    `<line x1="0" y1="${eqY}" x2="${MAP_WIDTH}" y2="${eqY}" stroke="#b5c9dc" stroke-width="0.75" />`,
+    `<line x1="0" y1="${lat30S}" x2="${MAP_WIDTH}" y2="${lat30S}" stroke="#c8d8e6" stroke-width="0.65" stroke-dasharray="2,2" />`,
+    `<line x1="${lon90W}" y1="0" x2="${lon90W}" y2="${MAP_HEIGHT}" stroke="#c8d8e6" stroke-width="0.65" stroke-dasharray="2,2" />`,
+    `<line x1="${pmX}" y1="0" x2="${pmX}" y2="${MAP_HEIGHT}" stroke="#b5c9dc" stroke-width="0.75" />`,
+    `<line x1="${lon90E}" y1="0" x2="${lon90E}" y2="${MAP_HEIGHT}" stroke="#c8d8e6" stroke-width="0.65" stroke-dasharray="2,2" />`,
   ].join('');
 
   const landSvg = CONTINENT_POLYS.map(
-    (poly) => `<path d="${polyToPath(poly)}" fill="#efe8d8" stroke="#8e9ca8" stroke-width="0.75" stroke-linejoin="round" />`
+    (poly) => `<path d="${polyToPath(poly)}" fill="#f2ead9" stroke="#8596a6" stroke-width="0.85" stroke-linejoin="round" />`
   ).join('');
 
   const pinsSvg = placed
     .map((pin) => {
       const fill = regionColorMap[pin.region] ?? '#1a365d';
-      const fontSize = pin.storyId >= 10 ? 6.9 : 7.6;
+      const fontSize = pin.storyId >= 10 ? 7.4 : 8.2;
       return `
         <g class="map-pin" data-story-id="${pin.storyId}" data-cx="${pin.x}" data-cy="${pin.y}">
-          <circle cx="${pin.x}" cy="${pin.y}" r="6.8" fill="#ffffff" />
-          <circle cx="${pin.x}" cy="${pin.y}" r="5.5" fill="${fill}" />
+          <circle cx="${pin.x}" cy="${pin.y}" r="8.0" fill="#ffffff" />
+          <circle cx="${pin.x}" cy="${pin.y}" r="6.7" fill="${fill}" />
           <text x="${pin.x}" y="${pin.y + 0.4}" text-anchor="middle" dominant-baseline="central"
-                font-family="'Noto Sans', sans-serif" font-size="${fontSize}" font-weight="800"
+                font-family="'Noto Sans', sans-serif" font-size="${fontSize}" font-weight="900"
                 fill="#ffffff">${pin.storyId}</text>
         </g>`;
     })
     .join('');
 
-  return `<svg class="world-map-svg" viewBox="0 0 ${MAP_WIDTH} ${MAP_HEIGHT}" width="${MAP_WIDTH}" height="${MAP_HEIGHT}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="World map showing key Friday 27 November 2026 story locations">
-    <rect x="0" y="0" width="${MAP_WIDTH}" height="${MAP_HEIGHT}" rx="3" fill="#dce8f2" />
+  return `<svg class="world-map-svg" viewBox="0 0 ${MAP_WIDTH} ${MAP_HEIGHT}" width="${MAP_WIDTH}" height="${MAP_HEIGHT}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="World map showing 14 key Friday 27 November 2026 story locations">
+    <rect x="0" y="0" width="${MAP_WIDTH}" height="${MAP_HEIGHT}" rx="3" fill="#d9eaf7" />
     ${graticuleLines}
     ${landSvg}
     ${pinsSvg}
-    <rect x="0.5" y="0.5" width="${MAP_WIDTH - 1}" height="${MAP_HEIGHT - 1}" rx="3" fill="none" stroke="#a6b2bd" stroke-width="1" />
+    <rect x="0.5" y="0.5" width="${MAP_WIDTH - 1}" height="${MAP_HEIGHT - 1}" rx="3" fill="none" stroke="#9eb0c0" stroke-width="1" />
   </svg>`;
 }

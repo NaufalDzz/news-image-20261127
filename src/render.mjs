@@ -1,4 +1,4 @@
-// Headless Chromium CDP renderer and automated quality gate for news-image-20261127.
+// Headless Chromium CDP renderer and automated quality gate for news-image-20261127 (v2).
 // Zero third-party dependencies: uses Node built-in WebSocket + child_process + fs.
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -42,20 +42,20 @@ function validateEditionData(data) {
   if (data.secondaries.length !== 8) {
     errors.push(`Expected exactly 8 wide secondaries (2x4), got ${data.secondaries.length}`);
   }
-  if (data.briefs.length > 25) {
-    errors.push(`Too many lower briefs (${data.briefs.length}); keep <= 25 (<=12-13 per col)`);
+  if (data.briefs.length > 24) {
+    errors.push(`Too many lower briefs (${data.briefs.length}); keep <= 24 (<=12 per col)`);
   }
   if (data.regions.length !== 9) {
     errors.push(`Expected all 9 global regions, got ${data.regions.length}`);
   }
-  if (data.numbersRibbon.length !== 5) {
-    errors.push(`Expected 5 BY THE NUMBERS metrics, got ${data.numbersRibbon.length}`);
+  if (data.numbersRibbon.length !== 6) {
+    errors.push(`Expected 6 top billboard metrics, got ${data.numbersRibbon.length}`);
   }
-  if (data.timeline.length < 7 || data.timeline.length > 9) {
-    errors.push(`Expected 7-9 UTC timeline entries, got ${data.timeline.length}`);
+  if (data.timeline.length < 6 || data.timeline.length > 8) {
+    errors.push(`Expected 6-8 UTC timeline entries, got ${data.timeline.length}`);
   }
-  if (data.mapPins.length > 14) {
-    errors.push(`Map has ${data.mapPins.length} pins (max 14 for clean spacing)`);
+  if (data.mapPins.length > 15) {
+    errors.push(`Map has ${data.mapPins.length} pins (max 15 for clean spacing)`);
   }
 
   // Sequential story IDs & certainty tags
@@ -109,13 +109,7 @@ function validateEditionData(data) {
       errors.push(`Ribbon metric "${metric.value}" points to missing story #${metric.storyId}`);
       continue;
     }
-    const haystack = [
-      story.headline,
-      story.deck,
-      story.text,
-      story.statPrimary,
-      story.statSecondary,
-    ]
+    const haystack = [story.headline, story.deck, story.text, story.bannerText]
       .filter(Boolean)
       .join(' ')
       .toLowerCase();
@@ -143,11 +137,11 @@ function validateEditionData(data) {
     }
   }
 
-  // Zero excluded-date leaks across all stories, timeline, ribbon, and masthead deck
+  // Zero excluded-date leaks and zero distrust-trigger leaks across all stories/strips
   const contentCorpus = [
     data.meta.deck,
-    ...data.heroes.map((h) => `${h.location} ${h.headline} ${h.deck} ${h.statPrimary} ${h.statSecondary} ${h.source}`),
-    ...data.secondaries.map((s) => `${s.location} ${s.headline} ${s.deck} ${s.statPrimary} ${s.statSecondary} ${s.source}`),
+    ...data.heroes.map((h) => `${h.location} ${h.headline} ${h.deck} ${h.bannerText} ${h.source}`),
+    ...data.secondaries.map((s) => `${s.location} ${s.headline} ${s.deck} ${s.bannerText} ${s.source}`),
     ...data.briefs.map((b) => `${b.location} ${b.text} ${b.source}`),
     ...data.timeline.map((t) => t.label),
     ...data.numbersRibbon.map((m) => `${m.value} ${m.label}`),
@@ -157,7 +151,7 @@ function validateEditionData(data) {
 
   for (const kw of data.dateCheck.excludedKeywords) {
     if (contentCorpus.includes(kw.toLowerCase())) {
-      errors.push(`Excluded-date keyword leaked into broadsheet content: "${kw}"`);
+      errors.push(`Excluded/forbidden keyword leaked into broadsheet content: "${kw}"`);
     }
   }
 
@@ -205,7 +199,6 @@ async function launchChromeAndConnect(chromePath) {
     });
   });
 
-  // Discover page target via HTTP endpoint
   const urlObj = new URL(wsUrl);
   const listRes = await fetch(`http://${urlObj.host}/json/list`);
   const targets = await listRes.json();
@@ -244,18 +237,20 @@ async function launchChromeAndConnect(chromePath) {
 }
 
 function optimizePngAndMakeThumb(pngPath, thumbPath) {
-  // Crisp adaptive 256-color palette PNG (zero dithering speckle) for lean ~200-320 KB size
-  // while preserving razor-sharp typography, plus 300x300 thumbnail preview.
+  // Save lossless 24-bit RGB PNG if <= 900 KiB for razor-sharp typography & vector colors;
+  // fall back to adaptive 256-color palette only if lossless exceeds 900 KiB.
   const py = `
 from PIL import Image
-import sys
+import os, sys
 src, thumb = sys.argv[1], sys.argv[2]
 im = Image.open(src).convert("RGB")
 assert im.size == (1024, 1024), f"Expected 1024x1024, got {im.size}"
 im.resize((300, 300), Image.Resampling.LANCZOS).save(thumb, format="PNG", optimize=True)
-pal = im.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-pal.save(src, format="PNG", optimize=True, compress_level=9)
-print("OK", im.size)
+im.save(src, format="PNG", optimize=True, compress_level=9)
+if os.path.getsize(src) > 921600:
+    pal = im.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    pal.save(src, format="PNG", optimize=True, compress_level=9)
+print("OK", im.size, os.path.getsize(src))
 `;
   execFileSync('python3', ['-c', py, pngPath, thumbPath], { stdio: 'pipe' });
 }
@@ -284,7 +279,6 @@ async function main() {
     await send('Page.navigate', { url: `file://${htmlPath}` });
     await new Promise((r) => setTimeout(r, 450));
 
-    // Wait for fonts and evaluate comprehensive DOM layout & typography gate
     const auditEval = await send('Runtime.evaluate', {
       awaitPromise: true,
       returnByValue: true,
@@ -305,7 +299,6 @@ async function main() {
           failures.push(\`Page inner overflow: \${page.scrollWidth}x\${page.scrollHeight}\`);
         }
 
-        // Check every .check-fit element for horizontal/vertical text clipping
         const fitEls = [...document.querySelectorAll('.check-fit')];
         for (const el of fitEls) {
           if (el.scrollWidth > el.clientWidth + 1) {
@@ -316,13 +309,13 @@ async function main() {
           }
         }
 
-        // Typography size floors
         const fontFloorChecks = [
-          { sel: '.masthead-date', min: 58, label: 'Masthead date' },
-          { sel: '.hero-headline', min: 18.5, label: 'Hero headline' },
+          { sel: '.masthead-date', min: 55, label: 'Masthead date' },
+          { sel: '.stat-val', min: 22.5, label: 'Top stat value' },
+          { sel: '.hero-headline', min: 20.0, label: 'Hero headline' },
           { sel: '.sec-headline', min: 14.5, label: 'Secondary headline' },
           { sel: '.brief-item', min: 10.6, label: 'Brief item' },
-          { sel: '.date-check-copy', min: 9.8, label: 'Date check footer' },
+          { sel: '.date-check-copy', min: 9.5, label: 'Date check footer' },
         ];
         const fontMetrics = {};
         for (const chk of fontFloorChecks) {
@@ -339,7 +332,6 @@ async function main() {
           }
         }
 
-        // Verify live rendered map pin pairwise spacing >= 15px
         const pinEls = [...document.querySelectorAll('.map-pin')];
         const centers = pinEls.map((g) => {
           const r = g.getBoundingClientRect();
@@ -360,7 +352,6 @@ async function main() {
           failures.push(\`Live map pin spacing \${liveMinPinDist.toFixed(1)}px < 15px\`);
         }
 
-        // Verify all SVG illustrations rendered with positive box
         const svgs = [...document.querySelectorAll('svg')];
         for (const s of svgs) {
           const r = s.getBoundingClientRect();
