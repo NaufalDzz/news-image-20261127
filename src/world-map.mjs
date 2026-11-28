@@ -1,9 +1,9 @@
-// Geographically calibrated equirectangular vector world map (expanded 268x150 viewport).
-// Both landmass polygons and story pins are projected through the exact same
-// projectGeo(lon, lat) transform so every pin lands accurately on its country.
+// Geographically calibrated equirectangular vector world map (296x146 viewport — v3 Pass 2).
+// High-contrast deepened continents (#7c95ad with #475569 borders) on crisp ocean (#d4e6f6)
+// and enlarged r=7.8 numbered pins (#1–#13 pictured stories) engineered to pop at 300px.
 
-export const MAP_WIDTH = 268;
-export const MAP_HEIGHT = 158;
+export const MAP_WIDTH = 296;
+export const MAP_HEIGHT = 146;
 
 const LON_MIN = -168;
 const LON_MAX = 188;
@@ -108,8 +108,8 @@ const CONTINENT_POLYS = [
 export function evaluatePinLayout(pins) {
   const placed = pins.map((pin) => {
     const base = projectGeo(pin.lon, pin.lat);
-    const x = Math.max(9, Math.min(MAP_WIDTH - 9, base.x + (pin.dx ?? 0)));
-    const y = Math.max(9, Math.min(MAP_HEIGHT - 9, base.y + (pin.dy ?? 0)));
+    const x = Math.max(11, Math.min(MAP_WIDTH - 11, base.x + (pin.dx ?? 0)));
+    const y = Math.max(11, Math.min(MAP_HEIGHT - 11, base.y + (pin.dy ?? 0)));
     return { ...pin, x, y };
   });
 
@@ -138,26 +138,26 @@ export function renderWorldMapSvg(pins, regionColorMap) {
   const lon90E = projectGeo(90, 0).x;
 
   const graticuleLines = [
-    `<line x1="0" y1="${lat30N}" x2="${MAP_WIDTH}" y2="${lat30N}" stroke="#c8d8e6" stroke-width="0.65" stroke-dasharray="2,2" />`,
-    `<line x1="0" y1="${eqY}" x2="${MAP_WIDTH}" y2="${eqY}" stroke="#b5c9dc" stroke-width="0.75" />`,
-    `<line x1="0" y1="${lat30S}" x2="${MAP_WIDTH}" y2="${lat30S}" stroke="#c8d8e6" stroke-width="0.65" stroke-dasharray="2,2" />`,
-    `<line x1="${lon90W}" y1="0" x2="${lon90W}" y2="${MAP_HEIGHT}" stroke="#c8d8e6" stroke-width="0.65" stroke-dasharray="2,2" />`,
-    `<line x1="${pmX}" y1="0" x2="${pmX}" y2="${MAP_HEIGHT}" stroke="#b5c9dc" stroke-width="0.75" />`,
-    `<line x1="${lon90E}" y1="0" x2="${lon90E}" y2="${MAP_HEIGHT}" stroke="#c8d8e6" stroke-width="0.65" stroke-dasharray="2,2" />`,
+    `<line x1="0" y1="${lat30N}" x2="${MAP_WIDTH}" y2="${lat30N}" stroke="#bad2e6" stroke-width="0.65" stroke-dasharray="2,2" />`,
+    `<line x1="0" y1="${eqY}" x2="${MAP_WIDTH}" y2="${eqY}" stroke="#a6c2da" stroke-width="0.75" />`,
+    `<line x1="0" y1="${lat30S}" x2="${MAP_WIDTH}" y2="${lat30S}" stroke="#bad2e6" stroke-width="0.65" stroke-dasharray="2,2" />`,
+    `<line x1="${lon90W}" y1="0" x2="${lon90W}" y2="${MAP_HEIGHT}" stroke="#bad2e6" stroke-width="0.65" stroke-dasharray="2,2" />`,
+    `<line x1="${pmX}" y1="0" x2="${pmX}" y2="${MAP_HEIGHT}" stroke="#a6c2da" stroke-width="0.75" />`,
+    `<line x1="${lon90E}" y1="0" x2="${lon90E}" y2="${MAP_HEIGHT}" stroke="#bad2e6" stroke-width="0.65" stroke-dasharray="2,2" />`,
   ].join('');
 
   const landSvg = CONTINENT_POLYS.map(
-    (poly) => `<path d="${polyToPath(poly)}" fill="#f2ead9" stroke="#8596a6" stroke-width="0.85" stroke-linejoin="round" />`
+    (poly) => `<path d="${polyToPath(poly)}" fill="#7f97af" stroke="#475569" stroke-width="0.9" stroke-linejoin="round" />`
   ).join('');
 
   const pinsSvg = placed
     .map((pin) => {
-      const fill = regionColorMap[pin.region] ?? '#1a365d';
-      const fontSize = pin.storyId >= 10 ? 7.4 : 8.2;
+      const fill = regionColorMap[pin.region] ?? '#0e1c30';
+      const fontSize = pin.storyId >= 10 ? 8.4 : 9.4;
       return `
         <g class="map-pin" data-story-id="${pin.storyId}" data-cx="${pin.x}" data-cy="${pin.y}">
-          <circle cx="${pin.x}" cy="${pin.y}" r="8.0" fill="#ffffff" />
-          <circle cx="${pin.x}" cy="${pin.y}" r="6.7" fill="${fill}" />
+          <circle cx="${pin.x}" cy="${pin.y}" r="9.2" fill="#ffffff" />
+          <circle cx="${pin.x}" cy="${pin.y}" r="7.8" fill="${fill}" />
           <text x="${pin.x}" y="${pin.y + 0.4}" text-anchor="middle" dominant-baseline="central"
                 font-family="'Noto Sans', sans-serif" font-size="${fontSize}" font-weight="900"
                 fill="#ffffff">${pin.storyId}</text>
@@ -165,11 +165,11 @@ export function renderWorldMapSvg(pins, regionColorMap) {
     })
     .join('');
 
-  return `<svg class="world-map-svg" viewBox="0 0 ${MAP_WIDTH} ${MAP_HEIGHT}" width="${MAP_WIDTH}" height="${MAP_HEIGHT}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="World map showing 14 key Friday 27 November 2026 story locations">
-    <rect x="0" y="0" width="${MAP_WIDTH}" height="${MAP_HEIGHT}" rx="3" fill="#d9eaf7" />
+  return `<svg class="world-map-svg" viewBox="0 0 ${MAP_WIDTH} ${MAP_HEIGHT}" width="${MAP_WIDTH}" height="${MAP_HEIGHT}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="World map showing pictured Friday 27 November 2026 stories 1 to 13">
+    <rect x="0" y="0" width="${MAP_WIDTH}" height="${MAP_HEIGHT}" rx="3" fill="#d4e6f6" />
     ${graticuleLines}
     ${landSvg}
     ${pinsSvg}
-    <rect x="0.5" y="0.5" width="${MAP_WIDTH - 1}" height="${MAP_HEIGHT - 1}" rx="3" fill="none" stroke="#9eb0c0" stroke-width="1" />
+    <rect x="0.5" y="0.5" width="${MAP_WIDTH - 1}" height="${MAP_HEIGHT - 1}" rx="3" fill="none" stroke="#64748b" stroke-width="1" />
   </svg>`;
 }

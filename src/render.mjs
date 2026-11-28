@@ -1,4 +1,4 @@
-// Headless Chromium CDP renderer and automated quality gate for news-image-20261127 (v2).
+// Headless Chromium CDP renderer and automated quality gate for news-image-20261127 (v3).
 // Zero third-party dependencies: uses Node built-in WebSocket + child_process + fs.
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -33,29 +33,29 @@ function validateEditionData(data) {
   const allStories = [...data.heroes, ...data.secondaries, ...data.briefs];
   const totalCount = allStories.length;
 
-  if (totalCount < 32 || totalCount > 36) {
-    errors.push(`Story count ${totalCount} outside sweet spot [32, 36]`);
+  if (totalCount < 29 || totalCount > 32) {
+    errors.push(`Story count ${totalCount} outside v3 sweet spot [29, 32]`);
   }
   if (data.heroes.length !== 3) {
     errors.push(`Expected exactly 3 hero leads, got ${data.heroes.length}`);
   }
-  if (data.secondaries.length !== 8) {
-    errors.push(`Expected exactly 8 wide secondaries (2x4), got ${data.secondaries.length}`);
+  if (data.secondaries.length !== 10) {
+    errors.push(`Expected exactly 10 illustrated secondaries (2x5), got ${data.secondaries.length}`);
   }
-  if (data.briefs.length > 24) {
-    errors.push(`Too many lower briefs (${data.briefs.length}); keep <= 24 (<=12 per col)`);
+  if (data.briefs.length > 18) {
+    errors.push(`Too many lower briefs (${data.briefs.length}); keep <= 18 (<=9 per col) for 300px clarity`);
   }
   if (data.regions.length !== 9) {
     errors.push(`Expected all 9 global regions, got ${data.regions.length}`);
   }
-  if (data.numbersRibbon.length !== 6) {
-    errors.push(`Expected 6 top billboard metrics, got ${data.numbersRibbon.length}`);
+  if (data.numbersRibbon.length !== 5) {
+    errors.push(`Expected 5 sidebar metrics in THE DAY IN NUMBERS, got ${data.numbersRibbon.length}`);
   }
-  if (data.timeline.length < 6 || data.timeline.length > 8) {
-    errors.push(`Expected 6-8 UTC timeline entries, got ${data.timeline.length}`);
+  if (data.timeline.length < 5 || data.timeline.length > 7) {
+    errors.push(`Expected 5-7 UTC timeline entries, got ${data.timeline.length}`);
   }
-  if (data.mapPins.length > 15) {
-    errors.push(`Map has ${data.mapPins.length} pins (max 15 for clean spacing)`);
+  if (data.mapPins.length !== 13) {
+    errors.push(`Expected exactly 13 map pins matching pictured stories 1–13, got ${data.mapPins.length}`);
   }
 
   // Sequential story IDs & certainty tags
@@ -73,7 +73,7 @@ function validateEditionData(data) {
     } else {
       regionActualCounts[s.region] += 1;
     }
-    if (s.certainty && !ALLOWED_CERTAINTIES.has(s.certainty)) {
+    if (!s.certainty || !ALLOWED_CERTAINTIES.has(s.certainty)) {
       errors.push(`Story #${s.id} has invalid certainty "${s.certainty}"`);
     }
   }
@@ -102,26 +102,32 @@ function validateEditionData(data) {
     }
   }
 
-  // Ribbon numeric consistency check
+  // Sidebar numeric consistency check
   for (const metric of data.numbersRibbon) {
     const story = storyById.get(metric.storyId);
     if (!story) {
-      errors.push(`Ribbon metric "${metric.value}" points to missing story #${metric.storyId}`);
+      errors.push(`Number "${metric.value}" points to missing story #${metric.storyId}`);
       continue;
     }
-    const haystack = [story.headline, story.deck, story.text, story.bannerText]
+    const haystack = [story.headline, story.deck, story.detail, story.bannerText]
       .filter(Boolean)
       .join(' ')
       .toLowerCase();
     const token = (metric.verifyToken ?? metric.value).toLowerCase();
     if (!haystack.includes(token)) {
       errors.push(
-        `Ribbon metric "${metric.value}" (token "${token}") not reflected in Story #${metric.storyId}`
+        `Number "${metric.value}" (token "${token}") not reflected in Story #${metric.storyId}`
       );
     }
   }
 
-  // Map pin spacing check (SVG coordinate space = rendered CSS pixels at 1:1)
+  // Map pins must exactly match pictured stories 1..13 & avoid overlap
+  const pinIds = new Set(data.mapPins.map((p) => p.storyId));
+  for (let id = 1; id <= 13; id += 1) {
+    if (!pinIds.has(id)) {
+      errors.push(`Missing map pin for pictured story #${id}`);
+    }
+  }
   const pinEval = evaluatePinLayout(data.mapPins);
   if (pinEval.minDistance < 15.0) {
     errors.push(
@@ -140,9 +146,9 @@ function validateEditionData(data) {
   // Zero excluded-date leaks and zero distrust-trigger leaks across all stories/strips
   const contentCorpus = [
     data.meta.deck,
-    ...data.heroes.map((h) => `${h.location} ${h.headline} ${h.deck} ${h.bannerText} ${h.source}`),
-    ...data.secondaries.map((s) => `${s.location} ${s.headline} ${s.deck} ${s.bannerText} ${s.source}`),
-    ...data.briefs.map((b) => `${b.location} ${b.text} ${b.source}`),
+    ...data.heroes.map((h) => `${h.cityTag} ${h.beat} ${h.headline} ${h.deck} ${h.bannerText} ${h.source}`),
+    ...data.secondaries.map((s) => `${s.cityTag} ${s.beat} ${s.headline} ${s.bannerText} ${s.source}`),
+    ...data.briefs.map((b) => `${b.location} ${b.headline} ${b.detail} ${b.source}`),
     ...data.timeline.map((t) => t.label),
     ...data.numbersRibbon.map((m) => `${m.value} ${m.label}`),
   ]
@@ -237,8 +243,6 @@ async function launchChromeAndConnect(chromePath) {
 }
 
 function optimizePngAndMakeThumb(pngPath, thumbPath) {
-  // Save lossless 24-bit RGB PNG if <= 900 KiB for razor-sharp typography & vector colors;
-  // fall back to adaptive 256-color palette only if lossless exceeds 900 KiB.
   const py = `
 from PIL import Image
 import os, sys
@@ -247,7 +251,7 @@ im = Image.open(src).convert("RGB")
 assert im.size == (1024, 1024), f"Expected 1024x1024, got {im.size}"
 im.resize((300, 300), Image.Resampling.LANCZOS).save(thumb, format="PNG", optimize=True)
 im.save(src, format="PNG", optimize=True, compress_level=9)
-if os.path.getsize(src) > 921600:
+if os.path.getsize(src) > 950000:
     pal = im.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
     pal.save(src, format="PNG", optimize=True, compress_level=9)
 print("OK", im.size, os.path.getsize(src))
@@ -310,12 +314,14 @@ async function main() {
         }
 
         const fontFloorChecks = [
-          { sel: '.masthead-date', min: 55, label: 'Masthead date' },
-          { sel: '.stat-val', min: 22.5, label: 'Top stat value' },
-          { sel: '.hero-headline', min: 20.0, label: 'Hero headline' },
-          { sel: '.sec-headline', min: 14.5, label: 'Secondary headline' },
-          { sel: '.brief-item', min: 10.6, label: 'Brief item' },
-          { sel: '.date-check-copy', min: 9.5, label: 'Date check footer' },
+          { sel: '.masthead-date', min: 58, label: 'Masthead date' },
+          { sel: '.num-val', min: 24.5, label: 'Sidebar number' },
+          { sel: '.hero-headline', min: 19.5, label: 'Hero headline' },
+          { sel: '.hero-deck', min: 11.0, label: 'Hero deck' },
+          { sel: '.sec-headline', min: 14.3, label: 'Secondary headline' },
+          { sel: '.brief-hl', min: 11.8, label: 'Brief headline' },
+          { sel: '.brief-sub', min: 10.0, label: 'Brief detail' },
+          { sel: '.dc-item', min: 9.1, label: 'Date check item' },
         ];
         const fontMetrics = {};
         for (const chk of fontFloorChecks) {
@@ -331,6 +337,20 @@ async function main() {
             failures.push(\`\${chk.label} font \${minFound.toFixed(2)}px < floor \${chk.min}px\`);
           }
         }
+
+        // Global HTML micro-text audit: zero non-SVG text nodes below 9.0px!
+        let minHtmlFont = Infinity;
+        for (const el of document.querySelectorAll('.page *')) {
+          if (el.closest('svg') || el.tagName.toLowerCase() === 'svg') continue;
+          const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 0);
+          if (!hasText) continue;
+          const fs = parseFloat(getComputedStyle(el).fontSize);
+          if (fs < minHtmlFont) minHtmlFont = fs;
+          if (fs + 0.01 < 9.0) {
+            failures.push(\`Micro-text \${fs.toFixed(1)}px < 9.0px on \${el.className || el.tagName}: "\${el.textContent.trim().slice(0, 30)}"\`);
+          }
+        }
+        fontMetrics['Global HTML min'] = Number(minHtmlFont.toFixed(2));
 
         const pinEls = [...document.querySelectorAll('.map-pin')];
         const centers = pinEls.map((g) => {
