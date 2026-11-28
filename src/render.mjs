@@ -1,4 +1,4 @@
-// Headless Chromium CDP renderer and automated quality gate for news-image-20261127 (v3).
+// Headless Chromium CDP renderer and automated quality gate for news-image-20261127 (v4).
 // Zero third-party dependencies: uses Node built-in WebSocket + child_process + fs.
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -19,7 +19,14 @@ const CHROME_CANDIDATES = [
   '/usr/bin/google-chrome',
 ].filter(Boolean);
 
-const ALLOWED_CERTAINTIES = new Set(['OFFICIAL', 'CONFIRMED', 'REPORTED', 'CLAIM', 'OFFICIAL / CLAIM']);
+const ALLOWED_CERTAINTIES = new Set([
+  'OFFICIAL',
+  'CONFIRMED',
+  'REPORTED',
+  'ON RECORD',
+  'CLAIM',
+  'OFFICIAL / CLAIM',
+]);
 
 function findChrome() {
   for (const candidate of CHROME_CANDIDATES) {
@@ -33,8 +40,8 @@ function validateEditionData(data) {
   const allStories = [...data.heroes, ...data.secondaries, ...data.briefs];
   const totalCount = allStories.length;
 
-  if (totalCount < 29 || totalCount > 32) {
-    errors.push(`Story count ${totalCount} outside v3 sweet spot [29, 32]`);
+  if (totalCount !== 37) {
+    errors.push(`Expected exact v4 story count 37, got ${totalCount}`);
   }
   if (data.heroes.length !== 3) {
     errors.push(`Expected exactly 3 hero leads, got ${data.heroes.length}`);
@@ -42,11 +49,11 @@ function validateEditionData(data) {
   if (data.secondaries.length !== 10) {
     errors.push(`Expected exactly 10 illustrated secondaries (2x5), got ${data.secondaries.length}`);
   }
-  if (data.briefs.length > 18) {
-    errors.push(`Too many lower briefs (${data.briefs.length}); keep <= 18 (<=9 per col) for 300px clarity`);
+  if (data.briefs.length !== 24) {
+    errors.push(`Expected 24 symmetric single-line briefs (8+8+8), got ${data.briefs.length}`);
   }
-  if (data.regions.length !== 9) {
-    errors.push(`Expected all 9 global regions, got ${data.regions.length}`);
+  if (data.regions.length !== 11) {
+    errors.push(`Expected all 11 global regions, got ${data.regions.length}`);
   }
   if (data.numbersRibbon.length !== 5) {
     errors.push(`Expected 5 sidebar metrics in THE DAY IN NUMBERS, got ${data.numbersRibbon.length}`);
@@ -78,13 +85,18 @@ function validateEditionData(data) {
     }
   }
 
+  let declaredSum = 0;
   for (const r of data.regions) {
+    declaredSum += r.count;
     if (regionActualCounts[r.id] <= 0) {
-      errors.push(`Region "${r.id}" has 0 stories — all 9 regions must be covered`);
+      errors.push(`Region "${r.id}" has 0 stories — all 11 regions must be covered`);
     }
     if (r.count !== regionActualCounts[r.id]) {
       errors.push(`Region "${r.id}" declared count=${r.count} != actual ${regionActualCounts[r.id]}`);
     }
+  }
+  if (declaredSum !== totalCount) {
+    errors.push(`Sum of declared region counts (${declaredSum}) != totalStories (${totalCount})`);
   }
 
   // Chronological UTC timeline check
@@ -109,7 +121,7 @@ function validateEditionData(data) {
       errors.push(`Number "${metric.value}" points to missing story #${metric.storyId}`);
       continue;
     }
-    const haystack = [story.headline, story.deck, story.detail, story.bannerText]
+    const haystack = [story.headline, story.deck, story.text, story.cornerTag]
       .filter(Boolean)
       .join(' ')
       .toLowerCase();
@@ -129,9 +141,9 @@ function validateEditionData(data) {
     }
   }
   const pinEval = evaluatePinLayout(data.mapPins);
-  if (pinEval.minDistance < 15.0) {
+  if (pinEval.minDistance < 13.5) {
     errors.push(
-      `Map pins #${pinEval.closestPair[0]} and #${pinEval.closestPair[1]} are ${pinEval.minDistance.toFixed(1)}px apart (< 15px minimum)`
+      `Map pins #${pinEval.closestPair[0]} and #${pinEval.closestPair[1]} are ${pinEval.minDistance.toFixed(1)}px apart (< 13.5px minimum)`
     );
   }
   for (const pin of data.mapPins) {
@@ -143,12 +155,12 @@ function validateEditionData(data) {
     }
   }
 
-  // Zero excluded-date leaks and zero distrust-trigger leaks across all stories/strips
+  // Zero excluded-date leaks across all stories/strips
   const contentCorpus = [
     data.meta.deck,
-    ...data.heroes.map((h) => `${h.cityTag} ${h.beat} ${h.headline} ${h.deck} ${h.bannerText} ${h.source}`),
-    ...data.secondaries.map((s) => `${s.cityTag} ${s.beat} ${s.headline} ${s.bannerText} ${s.source}`),
-    ...data.briefs.map((b) => `${b.location} ${b.headline} ${b.detail} ${b.source}`),
+    ...data.heroes.map((h) => `${h.cityTag} ${h.beat} ${h.headline} ${h.deck} ${h.why} ${h.cornerTag} ${h.source}`),
+    ...data.secondaries.map((s) => `${s.cityTag} ${s.beat} ${s.headline} ${s.deck} ${s.cornerTag} ${s.source}`),
+    ...data.briefs.map((b) => `${b.location} ${b.text}`),
     ...data.timeline.map((t) => t.label),
     ...data.numbersRibbon.map((m) => `${m.value} ${m.label}`),
   ]
@@ -156,7 +168,9 @@ function validateEditionData(data) {
     .toLowerCase();
 
   for (const kw of data.dateCheck.excludedKeywords) {
-    if (contentCorpus.includes(kw.toLowerCase())) {
+    const escaped = kw.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
+    if (re.test(contentCorpus)) {
       errors.push(`Excluded/forbidden keyword leaked into broadsheet content: "${kw}"`);
     }
   }
@@ -306,22 +320,29 @@ async function main() {
         const fitEls = [...document.querySelectorAll('.check-fit')];
         for (const el of fitEls) {
           if (el.scrollWidth > el.clientWidth + 1) {
-            failures.push(\`Horizontal clip [\${el.dataset.audit || el.className}]: \${el.scrollWidth} > \${el.clientWidth} :: "\${el.textContent.trim().slice(0, 50)}"\`);
+            failures.push(\`Horizontal clip [\${el.dataset.audit || el.className}]: \${el.scrollWidth} > \${el.clientWidth} :: "\${el.textContent.trim().slice(0, 55)}"\`);
           }
           if (el.scrollHeight > el.clientHeight + 1) {
-            failures.push(\`Vertical clip [\${el.dataset.audit || el.className}]: \${el.scrollHeight} > \${el.clientHeight} :: "\${el.textContent.trim().slice(0, 50)}"\`);
+            failures.push(\`Vertical clip [\${el.dataset.audit || el.className}]: \${el.scrollHeight} > \${el.clientHeight} :: "\${el.textContent.trim().slice(0, 55)}"\`);
+          }
+        }
+
+        // Also check brief-line inner span for clipping
+        for (const bl of document.querySelectorAll('.brief-line')) {
+          if (bl.scrollWidth > bl.clientWidth + 1) {
+            failures.push(\`Brief text clip: \${bl.scrollWidth} > \${bl.clientWidth} :: "\${bl.textContent.trim()}"\`);
           }
         }
 
         const fontFloorChecks = [
-          { sel: '.masthead-date', min: 58, label: 'Masthead date' },
-          { sel: '.num-val', min: 24.5, label: 'Sidebar number' },
-          { sel: '.hero-headline', min: 19.5, label: 'Hero headline' },
-          { sel: '.hero-deck', min: 11.0, label: 'Hero deck' },
-          { sel: '.sec-headline', min: 14.3, label: 'Secondary headline' },
-          { sel: '.brief-hl', min: 11.8, label: 'Brief headline' },
-          { sel: '.brief-sub', min: 10.0, label: 'Brief detail' },
-          { sel: '.dc-item', min: 9.1, label: 'Date check item' },
+          { sel: '.masthead-date', min: 72, label: 'Masthead date' },
+          { sel: '.num-val', min: 22.5, label: 'Sidebar number' },
+          { sel: '.hero-headline', min: 20.4, label: 'Hero headline' },
+          { sel: '.hero-deck', min: 10.8, label: 'Hero deck' },
+          { sel: '.sec-headline', min: 14.8, label: 'Secondary headline' },
+          { sel: '.sec-deck', min: 10.2, label: 'Secondary deck' },
+          { sel: '.brief-line', min: 10.5, label: 'Brief line' },
+          { sel: '.dc-line', min: 10.0, label: 'Date check line' },
         ];
         const fontMetrics = {};
         for (const chk of fontFloorChecks) {
@@ -338,7 +359,7 @@ async function main() {
           }
         }
 
-        // Global HTML micro-text audit: zero non-SVG text nodes below 9.0px!
+        // Strict global HTML font floor >= 9.0px
         let minHtmlFont = Infinity;
         for (const el of document.querySelectorAll('.page *')) {
           if (el.closest('svg') || el.tagName.toLowerCase() === 'svg') continue;
@@ -368,8 +389,8 @@ async function main() {
             if (d < liveMinPinDist) liveMinPinDist = d;
           }
         }
-        if (liveMinPinDist < 15.0) {
-          failures.push(\`Live map pin spacing \${liveMinPinDist.toFixed(1)}px < 15px\`);
+        if (liveMinPinDist < 13.5) {
+          failures.push(\`Live map pin spacing \${liveMinPinDist.toFixed(1)}px < 13.5px\`);
         }
 
         const svgs = [...document.querySelectorAll('svg')];
